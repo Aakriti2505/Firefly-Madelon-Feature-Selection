@@ -1,0 +1,935 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Firefly Swarm Studio — UCI Madelon Feature Selection</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <style>
+    :root {
+      --bg: #080c14;
+      --surface: #111827;
+      --surface-2: #182234;
+      --border: #1f2d45;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --amber: #f59e0b;
+      --amber-glow: rgba(245, 158, 11, 0.25);
+      --emerald: #10b981;
+      --emerald-glow: rgba(16, 185, 129, 0.22);
+      --blue: #3b82f6;
+      --rose: #f43f5e;
+      --radius: 14px;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background: radial-gradient(circle at 15% 10%, #121c2e 0%, var(--bg) 55%);
+      color: var(--text);
+      min-height: 100vh;
+      line-height: 1.5;
+    }
+    .mono { font-family: 'JetBrains Mono', monospace; }
+
+    /* Layout */
+    .app-shell {
+      display: grid;
+      grid-template-columns: 310px 1fr;
+      min-height: 100vh;
+    }
+    @media (max-width: 1080px) {
+      .app-shell { grid-template-columns: 1fr; }
+    }
+
+    /* Sidebar */
+    .sidebar {
+      background: rgba(17, 24, 39, 0.92);
+      border-right: 1px solid var(--border);
+      padding: 22px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+      backdrop-filter: blur(12px);
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .brand-icon {
+      width: 38px;
+      height: 38px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, var(--amber), #d97706);
+      display: grid;
+      place-items: center;
+      box-shadow: 0 0 20px var(--amber-glow);
+      font-size: 20px;
+    }
+    .brand h1 { font-size: 16px; font-weight: 700; letter-spacing: -0.02em; }
+    .brand p { font-size: 12px; color: var(--muted); }
+
+    .dataset-pill {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .dataset-pill strong { color: var(--amber); font-weight: 600; }
+
+    .param-group {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .param-group h2 {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+    }
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .field-top {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12px;
+    }
+    .field-top span:last-child {
+      color: var(--amber);
+      font-family: 'JetBrains Mono', monospace;
+      font-weight: 600;
+    }
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--amber);
+      cursor: pointer;
+    }
+    select, input[type="number"] {
+      background: var(--surface-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 7px 10px;
+      font-size: 13px;
+      font-family: inherit;
+    }
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .btn-row { display: flex; gap: 8px; margin-top: 4px; }
+    button {
+      border: none;
+      border-radius: 10px;
+      padding: 10px 14px;
+      font-weight: 600;
+      font-size: 13px;
+      cursor: pointer;
+      transition: transform 0.1s ease, opacity 0.15s ease, box-shadow 0.2s ease;
+    }
+    button:active { transform: scale(0.98); }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-primary {
+      flex: 1;
+      background: linear-gradient(135deg, var(--amber), #ea580c);
+      color: #0b0f17;
+      box-shadow: 0 4px 16px var(--amber-glow);
+    }
+    .btn-danger {
+      background: rgba(244, 63, 94, 0.16);
+      color: var(--rose);
+      border: 1px solid rgba(244, 63, 94, 0.35);
+    }
+    .btn-ghost {
+      background: var(--surface-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      padding: 6px 10px;
+      font-size: 12px;
+    }
+
+    .status-box {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .progress-track {
+      height: 6px;
+      background: #0b111d;
+      border-radius: 999px;
+      overflow: hidden;
+    }
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, var(--amber), var(--emerald));
+      transition: width 0.25s ease;
+    }
+
+    /* Main Content */
+    .main {
+      padding: 24px 28px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+      max-width: 1440px;
+    }
+    .topbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+    .topbar h2 { font-size: 20px; font-weight: 700; letter-spacing: -0.02em; }
+    .topbar-sub { font-size: 13px; color: var(--muted); }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 11px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      background: rgba(16, 185, 129, 0.14);
+      color: var(--emerald);
+      border: 1px solid rgba(16, 185, 129, 0.3);
+    }
+    .dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: currentColor;
+    }
+
+    /* KPI Grid */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 14px;
+    }
+    @media (max-width: 1180px) { .kpi-grid { grid-template-columns: repeat(2, 1fr); } }
+    @media (max-width: 600px) { .kpi-grid { grid-template-columns: 1fr; } }
+
+    .kpi-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .kpi-card.highlight {
+      border-color: rgba(16, 185, 129, 0.45);
+      box-shadow: 0 0 24px rgba(16, 185, 129, 0.08);
+    }
+    .kpi-label { font-size: 12px; color: var(--muted); font-weight: 500; }
+    .kpi-value { font-size: 26px; font-weight: 700; letter-spacing: -0.02em; }
+    .kpi-meta { font-size: 12px; color: var(--muted); }
+    .delta-pos { color: var(--emerald); font-weight: 600; }
+    .delta-neg { color: var(--rose); font-weight: 600; }
+
+    /* Cards & Charts */
+    .charts-row {
+      display: grid;
+      grid-template-columns: 1.35fr 1fr;
+      gap: 16px;
+    }
+    .charts-row-equal {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+    }
+    @media (max-width: 1024px) {
+      .charts-row, .charts-row-equal { grid-template-columns: 1fr; }
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    .card-title { font-size: 14px; font-weight: 600; }
+    .card-sub { font-size: 12px; color: var(--muted); }
+    .chart-wrap { position: relative; height: 270px; width: 100%; }
+
+    /* Swarm Heatmap */
+    .swarm-controls {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .swarm-grid {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      max-height: 320px;
+      overflow-y: auto;
+      padding-right: 4px;
+    }
+    .firefly-row {
+      display: grid;
+      grid-template-columns: 52px 1fr 165px;
+      align-items: center;
+      gap: 10px;
+      padding: 5px 8px;
+      border-radius: 8px;
+      background: rgba(24, 34, 52, 0.55);
+      border: 1px solid transparent;
+    }
+    .firefly-row.is-best {
+      border-color: rgba(245, 158, 11, 0.6);
+      background: rgba(245, 158, 11, 0.08);
+    }
+    .ff-label {
+      font-size: 12px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .ff-glow {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: var(--amber);
+      box-shadow: 0 0 10px var(--amber);
+    }
+    .ff-blocks {
+      display: grid;
+      grid-template-columns: repeat(50, 1fr);
+      gap: 2px;
+      height: 16px;
+    }
+    .ff-cell {
+      border-radius: 2px;
+      background: #1e293b;
+      transition: background 0.2s ease;
+    }
+    .ff-stats {
+      font-size: 11px;
+      color: var(--muted);
+      text-align: right;
+      font-family: 'JetBrains Mono', monospace;
+    }
+
+    /* Confusion Matrix & Feature Pills */
+    .cm-wrap {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+      align-items: center;
+    }
+    .cm-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    .cm-cell {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      text-align: center;
+    }
+    .cm-cell.good { border-color: rgba(16, 185, 129, 0.4); background: rgba(16, 185, 129, 0.08); }
+    .cm-num { font-size: 22px; font-weight: 700; }
+    .cm-lbl { font-size: 11px; color: var(--muted); }
+    .metric-list { display: flex; flex-direction: column; gap: 8px; }
+    .metric-item {
+      display: flex;
+      justify-content: space-between;
+      font-size: 13px;
+      padding: 6px 10px;
+      background: var(--surface-2);
+      border-radius: 8px;
+    }
+
+    .feature-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      max-height: 170px;
+      overflow-y: auto;
+    }
+    .pill {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      padding: 3px 8px;
+      border-radius: 6px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: #cbd5e1;
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Sidebar Controls -->
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-icon">✨</div>
+        <div>
+          <h1>Firefly Studio</h1>
+          <p>Multi-Objective Feature Selection</p>
+        </div>
+      </div>
+
+      <div class="dataset-pill">
+        <strong>UCI Madelon Benchmark</strong>
+        <span>2,000 train · 600 valid · 500 features</span>
+        <span class="mono" style="color: var(--muted);">F = Acc − λ(k / n)</span>
+      </div>
+
+      <div class="param-group">
+        <h2>Swarm Parameters</h2>
+
+        <div class="field">
+          <div class="field-top"><span>Fireflies (N)</span><span id="val-n_fireflies">12</span></div>
+          <input type="range" id="n_fireflies" min="4" max="25" step="1" value="12" />
+        </div>
+
+        <div class="field">
+          <div class="field-top"><span>Max Iterations</span><span id="val-max_iter">15</span></div>
+          <input type="range" id="max_iter" min="3" max="40" step="1" value="15" />
+        </div>
+
+        <div class="field">
+          <div class="field-top"><span>Randomness (α)</span><span id="val-alpha">0.40</span></div>
+          <input type="range" id="alpha" min="0.05" max="1.0" step="0.05" value="0.4" />
+        </div>
+
+        <div class="field">
+          <div class="field-top"><span>Attractiveness (β₀)</span><span id="val-beta0">1.00</span></div>
+          <input type="range" id="beta0" min="0.2" max="2.0" step="0.1" value="1.0" />
+        </div>
+
+        <div class="field">
+          <div class="field-top"><span>Absorption (γ)</span><span id="val-gamma">2.0</span></div>
+          <input type="range" id="gamma" min="0.2" max="8.0" step="0.2" value="2.0" />
+        </div>
+
+        <div class="field">
+          <div class="field-top"><span>Sparsity Penalty (λ)</span><span id="val-lambda_penalty">0.05</span></div>
+          <input type="range" id="lambda_penalty" min="0.0" max="0.25" step="0.01" value="0.05" />
+        </div>
+
+        <div class="grid-2">
+          <div class="field">
+            <div class="field-top"><span>SVM Kernel</span></div>
+            <select id="kernel">
+              <option value="rbf" selected>RBF</option>
+              <option value="linear">Linear</option>
+            </select>
+          </div>
+          <div class="field">
+            <div class="field-top"><span>Seed</span></div>
+            <input type="number" id="seed" value="42" min="0" max="9999" />
+          </div>
+        </div>
+      </div>
+
+      <div class="btn-row">
+        <button class="btn-primary" id="btn-run">Run Optimization</button>
+        <button class="btn-danger" id="btn-stop" disabled>Stop</button>
+      </div>
+
+      <div class="status-box">
+        <div style="display:flex; justify-content:space-between;">
+          <span id="status-text">Ready (loaded saved run)</span>
+          <span class="mono" id="status-iter">—</span>
+        </div>
+        <div class="progress-track">
+          <div class="progress-fill" id="progress-fill"></div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Dashboard -->
+    <main class="main">
+      <div class="topbar">
+        <div>
+          <h2>Firefly Algorithm Optimization Dashboard</h2>
+          <p class="topbar-sub">Real-time swarm intelligence feature selection &amp; SVM evaluation on UCI Madelon</p>
+        </div>
+        <div class="badge" id="run-badge">
+          <span class="dot"></span>
+          <span id="run-badge-text">Loaded Results</span>
+        </div>
+      </div>
+
+      <!-- KPI Cards -->
+      <section class="kpi-grid">
+        <div class="kpi-card">
+          <span class="kpi-label">Baseline Accuracy (All 500)</span>
+          <span class="kpi-value mono" id="kpi-base">—</span>
+          <span class="kpi-meta" id="kpi-base-meta">500 features used</span>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">Random Selection Accuracy</span>
+          <span class="kpi-value mono" id="kpi-rand">—</span>
+          <span class="kpi-meta" id="kpi-rand-meta">— features</span>
+        </div>
+        <div class="kpi-card highlight">
+          <span class="kpi-label">Firefly Test Accuracy</span>
+          <span class="kpi-value mono" id="kpi-ff">—</span>
+          <span class="kpi-meta" id="kpi-ff-meta">— vs baseline</span>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">Dimensionality Reduction</span>
+          <span class="kpi-value mono" id="kpi-red">—</span>
+          <span class="kpi-meta" id="kpi-red-meta">500 → — features</span>
+        </div>
+      </section>
+
+      <!-- Swarm Heatmap -->
+      <section class="card">
+        <div class="card-header">
+          <div>
+            <div class="card-title">Firefly Swarm Feature Heatmap (500 Features in 50×10-Feature Blocks)</div>
+            <div class="card-sub">Brightness = Fitness Score · Amber border = Iteration Best Firefly</div>
+          </div>
+          <div class="swarm-controls">
+            <button class="btn-ghost" id="btn-replay">▶ Replay</button>
+            <span class="mono" style="font-size:12px;">Iter: <strong id="iter-scrubber-val">1</strong></span>
+            <input type="range" id="iter-scrubber" min="1" max="1" value="1" style="width:150px;" />
+          </div>
+        </div>
+        <div class="swarm-grid" id="swarm-grid"></div>
+      </section>
+
+      <!-- Convergence & Comparison -->
+      <section class="charts-row">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <div class="card-title">Convergence Curves (Fitness, CV Accuracy &amp; Feature Count)</div>
+              <div class="card-sub">Multi-objective progression across optimization iterations</div>
+            </div>
+          </div>
+          <div class="chart-wrap"><canvas id="convergenceChart"></canvas></div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <div class="card-title">Method Comparison (Test Accuracy &amp; Features)</div>
+              <div class="card-sub">Baseline (All 500) vs Random vs Firefly Selection</div>
+            </div>
+          </div>
+          <div class="chart-wrap"><canvas id="comparisonChart"></canvas></div>
+        </div>
+      </section>
+
+      <!-- Pareto & Confusion Matrix -->
+      <section class="charts-row-equal">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <div class="card-title">Multi-Objective Trade-off Space (Features vs CV Accuracy)</div>
+              <div class="card-sub">Every evaluated firefly subset across iterations</div>
+            </div>
+          </div>
+          <div class="chart-wrap"><canvas id="paretoChart"></canvas></div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <div class="card-title">Firefly Final Model Evaluation (Validation Set, n=600)</div>
+              <div class="card-sub">Confusion matrix and classification metrics</div>
+            </div>
+          </div>
+          <div class="cm-wrap">
+            <div class="cm-grid">
+              <div class="cm-cell good"><div class="cm-num mono" id="cm-tn">—</div><div class="cm-lbl">True Neg (-1)</div></div>
+              <div class="cm-cell"><div class="cm-num mono" id="cm-fp">—</div><div class="cm-lbl">False Pos</div></div>
+              <div class="cm-cell"><div class="cm-num mono" id="cm-fn">—</div><div class="cm-lbl">False Neg</div></div>
+              <div class="cm-cell good"><div class="cm-num mono" id="cm-tp">—</div><div class="cm-lbl">True Pos (+1)</div></div>
+            </div>
+            <div class="metric-list">
+              <div class="metric-item"><span>Precision</span><strong class="mono" id="m-prec">—</strong></div>
+              <div class="metric-item"><span>Recall</span><strong class="mono" id="m-rec">—</strong></div>
+              <div class="metric-item"><span>F1 Score</span><strong class="mono" id="m-f1">—</strong></div>
+              <div class="metric-item"><span>Best CV Acc</span><strong class="mono" id="m-cv">—</strong></div>
+              <div class="metric-item"><span>Runtime</span><strong class="mono" id="m-time">—</strong></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Selected Features Inspector -->
+      <section class="card">
+        <div class="card-header">
+          <div>
+            <div class="card-title">Selected Feature Subset (<span id="selected-count">0</span> / 500)</div>
+            <div class="card-sub">0-indexed feature columns retained by the best firefly</div>
+          </div>
+          <button class="btn-ghost" id="btn-copy-features">Copy Indices</button>
+        </div>
+        <div class="feature-pills" id="feature-pills"></div>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    const sliderIds = ["n_fireflies", "max_iter", "alpha", "beta0", "gamma", "lambda_penalty"];
+    sliderIds.forEach(id => {
+      const el = document.getElementById(id);
+      const valEl = document.getElementById("val-" + id);
+      el.addEventListener("input", () => {
+        valEl.textContent = (id === "alpha" || id === "beta0" || id === "lambda_penalty")
+          ? Number(el.value).toFixed(2)
+          : el.value;
+      });
+    });
+
+    let currentIterations = [];
+    let currentSelectedFeatures = [];
+    let replayTimer = null;
+    let pollTimer = null;
+
+    let convChart, compChart, paretoChart;
+
+    function initCharts() {
+      const commonGrid = { color: "rgba(148, 163, 184, 0.12)" };
+      const commonTick = { color: "#94a3b8", font: { size: 11 } };
+
+      convChart = new Chart(document.getElementById("convergenceChart"), {
+        type: "line",
+        data: {
+          labels: [],
+          datasets: [
+            { label: "Best Fitness", data: [], borderColor: "#f59e0b", backgroundColor: "rgba(245,158,11,0.1)", tension: 0.25, yAxisID: "y" },
+            { label: "Best CV Acc", data: [], borderColor: "#10b981", borderDash: [5, 4], tension: 0.25, yAxisID: "y" },
+            { label: "Selected Features", data: [], borderColor: "#3b82f6", tension: 0.25, yAxisID: "y1" }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          interaction: { mode: "index", intersect: false },
+          plugins: { legend: { labels: { color: "#e2e8f0", font: { size: 11 } } } },
+          scales: {
+            x: { grid: commonGrid, ticks: commonTick },
+            y: { type: "linear", position: "left", grid: commonGrid, ticks: commonTick, title: { display: true, text: "Score", color: "#94a3b8" } },
+            y1: { type: "linear", position: "right", grid: { drawOnChartArea: false }, ticks: commonTick, title: { display: true, text: "Features", color: "#94a3b8" } }
+          }
+        }
+      });
+
+      compChart = new Chart(document.getElementById("comparisonChart"), {
+        type: "bar",
+        data: {
+          labels: ["Baseline (All 500)", "Random Selection", "Firefly Selection"],
+          datasets: [
+            { label: "Test Accuracy", data: [0, 0, 0], backgroundColor: ["#64748b", "#3b82f6", "#10b981"], borderRadius: 8 }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: {
+            x: { grid: { display: false }, ticks: commonTick },
+            y: { min: 0, max: 1, grid: commonGrid, ticks: commonTick }
+          }
+        }
+      });
+
+      paretoChart = new Chart(document.getElementById("paretoChart"), {
+        type: "scatter",
+        data: {
+          datasets: [{
+            label: "Evaluated Subsets",
+            data: [],
+            backgroundColor: "rgba(245, 158, 11, 0.55)",
+            borderColor: "#f59e0b",
+            pointRadius: 4
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { labels: { color: "#e2e8f0" } } },
+          scales: {
+            x: { grid: commonGrid, ticks: commonTick, title: { display: true, text: "Selected Features (k)", color: "#94a3b8" } },
+            y: { grid: commonGrid, ticks: commonTick, title: { display: true, text: "CV Accuracy", color: "#94a3b8" } }
+          }
+        }
+      });
+    }
+
+    function renderSwarmIteration(idx) {
+      if (!currentIterations.length) return;
+      const clamped = Math.max(0, Math.min(idx, currentIterations.length - 1));
+      const iterObj = currentIterations[clamped];
+      document.getElementById("iter-scrubber").value = clamped + 1;
+      document.getElementById("iter-scrubber-val").textContent = iterObj.iteration;
+
+      const grid = document.getElementById("swarm-grid");
+      grid.innerHTML = "";
+      iterObj.swarm.forEach(ff => {
+        const row = document.createElement("div");
+        row.className = "firefly-row" + (ff.is_best ? " is-best" : "");
+
+        const label = document.createElement("div");
+        label.className = "ff-label";
+        const glow = document.createElement("span");
+        glow.className = "ff-glow";
+        const brightness = Math.max(0.2, Math.min(1, ff.fitness));
+        glow.style.opacity = brightness;
+        label.appendChild(glow);
+        label.appendChild(document.createTextNode(`F${ff.id}`));
+
+        const blocks = document.createElement("div");
+        blocks.className = "ff-blocks";
+        ff.blocks.forEach(density => {
+          const cell = document.createElement("div");
+          cell.className = "ff-cell";
+          if (density > 0) {
+            const color = ff.is_best
+              ? `rgba(245, 158, 11, ${0.15 + density * 0.85})`
+              : `rgba(16, 185, 129, ${0.15 + density * 0.85})`;
+            cell.style.background = color;
+          }
+          blocks.appendChild(cell);
+        });
+
+        const stats = document.createElement("div");
+        stats.className = "ff-stats";
+        stats.textContent = `fit ${ff.fitness.toFixed(3)} · ${ff.n_features}f`;
+
+        row.appendChild(label);
+        row.appendChild(blocks);
+        row.appendChild(stats);
+        grid.appendChild(row);
+      });
+    }
+
+    function applyFullResults(data) {
+      if (!data || !data.baseline) return;
+
+      document.getElementById("kpi-base").textContent = (data.baseline.accuracy * 100).toFixed(2) + "%";
+      document.getElementById("kpi-base-meta").textContent = `${data.baseline.n_features} features used`;
+
+      document.getElementById("kpi-rand").textContent = (data.random.accuracy * 100).toFixed(2) + "%";
+      document.getElementById("kpi-rand-meta").textContent = `${data.random.n_features} random features`;
+
+      const delta = (data.firefly_test.accuracy - data.baseline.accuracy) * 100;
+      const sign = delta >= 0 ? "+" : "";
+      document.getElementById("kpi-ff").textContent = (data.firefly_test.accuracy * 100).toFixed(2) + "%";
+      document.getElementById("kpi-ff-meta").innerHTML =
+        `<span class="${delta >= 0 ? 'delta-pos' : 'delta-neg'}">${sign}${delta.toFixed(2)}%</span> vs baseline`;
+
+      document.getElementById("kpi-red").textContent = data.feature_reduction_pct.toFixed(1) + "%";
+      document.getElementById("kpi-red-meta").textContent =
+        `${data.dataset.total_features} → ${data.firefly_test.n_features} features`;
+
+      // Charts
+      const labels = data.fitness_history.map((_, i) => `Iter ${i + 1}`);
+      convChart.data.labels = labels;
+      convChart.data.datasets[0].data = data.fitness_history;
+      convChart.data.datasets[1].data = data.accuracy_history;
+      convChart.data.datasets[2].data = data.feature_history;
+      convChart.update();
+
+      compChart.data.datasets[0].data = [
+        data.baseline.accuracy,
+        data.random.accuracy,
+        data.firefly_test.accuracy
+      ];
+      compChart.update();
+
+      paretoChart.data.datasets[0].data = (data.pareto_points || []).map(p => ({
+        x: p.n_features,
+        y: p.accuracy
+      }));
+      paretoChart.update();
+
+      // Confusion matrix & metrics
+      const cm = data.firefly_test.confusion_matrix;
+      document.getElementById("cm-tn").textContent = cm[0][0];
+      document.getElementById("cm-fp").textContent = cm[0][1];
+      document.getElementById("cm-fn").textContent = cm[1][0];
+      document.getElementById("cm-tp").textContent = cm[1][1];
+      document.getElementById("m-prec").textContent = (data.firefly_test.precision * 100).toFixed(2) + "%";
+      document.getElementById("m-rec").textContent = (data.firefly_test.recall * 100).toFixed(2) + "%";
+      document.getElementById("m-f1").textContent = (data.firefly_test.f1 * 100).toFixed(2) + "%";
+      document.getElementById("m-cv").textContent = (data.best_cv_accuracy * 100).toFixed(2) + "%";
+      document.getElementById("m-time").textContent = data.elapsed_seconds + "s";
+
+      // Swarm heatmap
+      currentIterations = data.iterations || [];
+      const scrubber = document.getElementById("iter-scrubber");
+      scrubber.max = Math.max(1, currentIterations.length);
+      renderSwarmIteration(currentIterations.length - 1);
+
+      // Selected features
+      currentSelectedFeatures = data.selected_features || [];
+      document.getElementById("selected-count").textContent = currentSelectedFeatures.length;
+      const pills = document.getElementById("feature-pills");
+      pills.innerHTML = "";
+      currentSelectedFeatures.forEach(idx => {
+        const span = document.createElement("span");
+        span.className = "pill";
+        span.textContent = `f_${idx}`;
+        pills.appendChild(span);
+      });
+    }
+
+    async function loadSaved() {
+      try {
+        const res = await fetch("/api/results");
+        if (res.ok) {
+          const data = await res.json();
+          applyFullResults(data);
+        }
+      } catch (e) {
+        console.warn("No saved results yet:", e);
+      }
+    }
+
+    async function pollStatus() {
+      const res = await fetch("/api/status");
+      const st = await res.json();
+
+      if (st.status === "running") {
+        const pct = st.max_iter ? Math.round((st.current_iteration / st.max_iter) * 100) : 0;
+        document.getElementById("progress-fill").style.width = pct + "%";
+        document.getElementById("status-text").textContent = "Optimizing swarm...";
+        document.getElementById("status-iter").textContent = `${st.current_iteration}/${st.max_iter}`;
+        document.getElementById("run-badge-text").textContent = `Running (${st.current_iteration}/${st.max_iter})`;
+
+        if (st.iterations && st.iterations.length > 0) {
+          currentIterations = st.iterations;
+          const scrubber = document.getElementById("iter-scrubber");
+          scrubber.max = currentIterations.length;
+          renderSwarmIteration(currentIterations.length - 1);
+
+          convChart.data.labels = st.iterations.map(it => `Iter ${it.iteration}`);
+          convChart.data.datasets[0].data = st.iterations.map(it => it.best_fitness);
+          convChart.data.datasets[1].data = st.iterations.map(it => it.best_accuracy);
+          convChart.data.datasets[2].data = st.iterations.map(it => it.best_n_features);
+          convChart.update("none");
+        }
+      } else if (st.status === "completed") {
+        clearInterval(pollTimer);
+        document.getElementById("btn-run").disabled = false;
+        document.getElementById("btn-stop").disabled = true;
+        document.getElementById("progress-fill").style.width = "100%";
+        document.getElementById("status-text").textContent = "Completed";
+        document.getElementById("run-badge-text").textContent = "Completed";
+        if (st.results) applyFullResults(st.results);
+      } else if (st.status === "error") {
+        clearInterval(pollTimer);
+        document.getElementById("btn-run").disabled = false;
+        document.getElementById("btn-stop").disabled = true;
+        document.getElementById("status-text").textContent = "Error: " + st.error;
+      }
+    }
+
+    document.getElementById("btn-run").addEventListener("click", async () => {
+      const payload = {
+        n_fireflies: Number(document.getElementById("n_fireflies").value),
+        max_iter: Number(document.getElementById("max_iter").value),
+        alpha: Number(document.getElementById("alpha").value),
+        beta0: Number(document.getElementById("beta0").value),
+        gamma: Number(document.getElementById("gamma").value),
+        lambda_penalty: Number(document.getElementById("lambda_penalty").value),
+        kernel: document.getElementById("kernel").value,
+        seed: Number(document.getElementById("seed").value)
+      };
+
+      document.getElementById("btn-run").disabled = true;
+      document.getElementById("btn-stop").disabled = false;
+      document.getElementById("progress-fill").style.width = "4%";
+      document.getElementById("status-text").textContent = "Starting...";
+      document.getElementById("run-badge-text").textContent = "Running...";
+
+      const res = await fetch("/api/run", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+      if (res.ok) {
+        pollTimer = setInterval(pollStatus, 700);
+      } else {
+        document.getElementById("btn-run").disabled = false;
+        document.getElementById("btn-stop").disabled = true;
+      }
+    });
+
+    document.getElementById("btn-stop").addEventListener("click", async () => {
+      await fetch("/api/stop", { method: "POST" });
+      document.getElementById("status-text").textContent = "Stopping...";
+    });
+
+    document.getElementById("iter-scrubber").addEventListener("input", (e) => {
+      renderSwarmIteration(Number(e.target.value) - 1);
+    });
+
+    document.getElementById("btn-replay").addEventListener("click", () => {
+      if (!currentIterations.length) return;
+      if (replayTimer) {
+        clearInterval(replayTimer);
+        replayTimer = null;
+        document.getElementById("btn-replay").textContent = "▶ Replay";
+        return;
+      }
+      let idx = 0;
+      document.getElementById("btn-replay").textContent = "⏸ Pause";
+      replayTimer = setInterval(() => {
+        renderSwarmIteration(idx);
+        idx++;
+        if (idx >= currentIterations.length) {
+          clearInterval(replayTimer);
+          replayTimer = null;
+          document.getElementById("btn-replay").textContent = "▶ Replay";
+        }
+      }, 350);
+    });
+
+    document.getElementById("btn-copy-features").addEventListener("click", () => {
+      navigator.clipboard.writeText(JSON.stringify(currentSelectedFeatures));
+      const btn = document.getElementById("btn-copy-features");
+      btn.textContent = "Copied!";
+      setTimeout(() => { btn.textContent = "Copy Indices"; }, 1200);
+    });
+
+    initCharts();
+    loadSaved();
+  </script>
+</body>
+</html>
